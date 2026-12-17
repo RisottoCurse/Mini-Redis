@@ -4,30 +4,76 @@ def main() -> None:
 
     db = StorageEngine()
 
-    db.set("name", "Alice")
-    db.set("city", "London")
+    print("Mini-Redis v0.1.0")
 
-    print(db.get("name"))
-    print(db.get("city"))
-    print(db.get("unknown"))
+    while True:
 
-    print(db.exists("name"))
-    print(db.exists("unknown"))
+        user_input = input("mini-redis> ")
 
-    print(db.keys())
-    print(db.size())
+        # print(user_input)
 
-    print(db.delete("name"))
-    print(db.delete("unknown"))
+        parts = user_input.split()
 
-    print(db.get("name"))
-    print(db.size())
+        if not parts:
+            continue
 
-    db.clear()
+        command = parts[0].upper()
+        args    = parts[1:]
 
-    print(db.size())
+        if command == "EXIT":
+            print("Goodbye!")
+            break
+        
+        elif command == "PING":
+            print("PONG")
+
+        elif command == "SET":
+            if len(args) != 2:
+                print("ERR wrong number of arguments for SET")
+                continue
+
+            db.set(*args)
+            print("OK")
+        
+        elif command == "GET":
+            if len(args) != 1:
+                print("ERR wrong number of arguments for GET")
+                continue
+
+            value = db.get(*args)
+            if value is None:
+                print("(nil)")
+            else:
+                print(f'"{value}"')
+        
+
+        elif command == "DEL":
+            print(db.delete(*args))
 
 
+        elif command == "EXISTS":
+            if len(args) != 1:
+                print("ERR wrong number of arguments for EXISTS")
+                continue
+
+            print(int(db.exists(*args)))         
+
+
+        elif command == "KEYS":
+            print(db.keys())
+    
+
+        elif command == "FLUSHALL":
+            db.clear()
+            print("Cleared")
+
+
+        elif command == "DBSIZE":
+            print(db.size())
+        
+        else:
+            print("ERR unknown command")
+        
 if __name__ == "__main__":
     main()
 
