@@ -1,4 +1,5 @@
 from mini_redis.storage import StorageEngine
+import shlex
 
 def main() -> None:
 
@@ -21,7 +22,13 @@ def main() -> None:
     while True:
 
         user_input = input("mini-redis> ")
-        parts = user_input.split()
+        
+        try:
+            parts = shlex.split(user_input)
+        except ValueError as e:
+            print(f"ERR {e}")
+            continue
+
 
         if not parts:
             continue
@@ -33,32 +40,22 @@ def main() -> None:
             print("ERR command not found")
             continue
 
-        args_len = command_args[command] 
+        if len(args) != command_args[command]:
+            print(f"ERR wrong number of arguments for {command}")
+            continue
 
         if command == "EXIT":
             print("Goodbye!")
             break
         
         elif command == "PING":
-            if len(args) > 0:
-                print("ERR wrong number of arguments for PING")
-                continue
-            
             print("PONG")
 
         elif command == "SET":
-            if len(args) != args_len:
-                print("ERR wrong number of arguments for SET")
-                continue
-
             db.set(*args)
             print("OK")
         
         elif command == "GET":
-            if len(args) != args_len:
-                print("ERR wrong number of arguments for GET")
-                continue
-
             value = db.get(*args)
             if value is None:
                 print("(nil)")
@@ -71,10 +68,6 @@ def main() -> None:
 
 
         elif command == "EXISTS":
-            if len(args) != args_len:
-                print("ERR wrong number of arguments for EXISTS")
-                continue
-
             print(int(db.exists(*args)))         
 
 
@@ -89,9 +82,6 @@ def main() -> None:
 
         elif command == "DBSIZE":
             print(db.size())
-        
-        else:
-            print("ERR unknown command")
         
 if __name__ == "__main__":
     main()
