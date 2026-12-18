@@ -40,6 +40,10 @@ def main() -> None:
             break
         
         elif command == "PING":
+            if len(args) > 0:
+                print("ERR wrong number of arguments for PING")
+                continue
+            
             print("PONG")
 
         elif command == "SET":
@@ -80,7 +84,7 @@ def main() -> None:
 
         elif command == "FLUSHALL":
             db.clear()
-            print("Cleared")
+            print("OK")
 
 
         elif command == "DBSIZE":
