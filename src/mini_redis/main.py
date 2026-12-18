@@ -6,12 +6,21 @@ def main() -> None:
 
     print("Mini-Redis v0.1.0")
 
+    command_args = {
+        "EXIT": 0,
+        "PING": 0,
+        "SET": 2,
+        "GET": 1,
+        "DEL": 1,
+        "EXISTS": 1,
+        "KEYS": 0,
+        "FLUSHALL": 0,
+        "DBSIZE": 0
+    }
+
     while True:
 
         user_input = input("mini-redis> ")
-
-        # print(user_input)
-
         parts = user_input.split()
 
         if not parts:
@@ -19,6 +28,12 @@ def main() -> None:
 
         command = parts[0].upper()
         args    = parts[1:]
+
+        if command not in command_args:
+            print("ERR command not found")
+            continue
+
+        args_len = command_args[command] 
 
         if command == "EXIT":
             print("Goodbye!")
@@ -28,7 +43,7 @@ def main() -> None:
             print("PONG")
 
         elif command == "SET":
-            if len(args) != 2:
+            if len(args) != args_len:
                 print("ERR wrong number of arguments for SET")
                 continue
 
@@ -36,7 +51,7 @@ def main() -> None:
             print("OK")
         
         elif command == "GET":
-            if len(args) != 1:
+            if len(args) != args_len:
                 print("ERR wrong number of arguments for GET")
                 continue
 
@@ -52,7 +67,7 @@ def main() -> None:
 
 
         elif command == "EXISTS":
-            if len(args) != 1:
+            if len(args) != args_len:
                 print("ERR wrong number of arguments for EXISTS")
                 continue
 
