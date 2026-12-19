@@ -43,6 +43,7 @@ def main() -> None:
         if len(args) != command_args[command]:
             print(f"ERR wrong number of arguments for {command}")
             continue
+        
 
         if command == "EXIT":
             print("Goodbye!")
