@@ -37,7 +37,7 @@ class StorageEngine:
             
     
     def keys(self) -> list[str]:
-        self._purge_all_expired(self)
+        self._purge_all_expired()
         return list(self._data.keys())
 
 
@@ -47,7 +47,7 @@ class StorageEngine:
 
 
     def size(self) -> int:
-        self._purge_all_expired(self)
+        self._purge_all_expired()
         return len(self._data)
 
     
@@ -82,6 +82,21 @@ class StorageEngine:
     def _purge_all_expired(self):
         for key in list(self._expires):
             self._purge_if_expired(key)
+
+    def ttl(self, key: str) -> int:
+        
+        int(self._purge_if_expired(key))
+
+        # key does not exist or has expired
+        if key not in self._data:
+            return -2
+        
+        # key exists but has no expiration date
+        if key not in self._expires:
+            return -1
+
+        return int(self._expires[key] - time.monotonic())
+
 
         
             
