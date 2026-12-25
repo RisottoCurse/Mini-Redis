@@ -104,6 +104,16 @@ class StorageEngine:
         with self._lock:
             self._purge_all_expired()
 
+    # Returns an independent snapshot of the current database state.
+    def snapshot(self) -> dict:
+        with self._lock: 
+            self._purge_all_expired()
+            return {
+                "data": self._data.copy(),
+                "expires": self._expires.copy()
+            }
+
+
 
     def _is_expired(self, key: str) -> bool:
         if key not in self._expires:
