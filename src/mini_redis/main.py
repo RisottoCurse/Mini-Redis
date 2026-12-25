@@ -1,22 +1,42 @@
-from mini_redis.storage import StorageEngine
+from mini_redis.storage import StorageEngine 
+from mini_redis.expiration import  ExpirationWorker
 import shlex
 
 def main() -> None:
 
     db = StorageEngine()
 
+    worker = ExpirationWorker(db, interval=10)
+    worker.start()
+
+    try:
+        run_cli(db)
+
+    except (KeyboardInterrupt, EOFError):
+        print("\nShutting down Mini-Redis...")
+
+    finally:
+        worker.stop()
+        print("Goodbye!")
+
+
+
+def run_cli(db: StorageEngine) -> None:
+
     print("Mini-Redis v0.1.0")
 
     command_args = {
-        "EXIT": 0,
-        "PING": 0,
-        "SET": 2,
-        "GET": 1,
-        "DEL": 1,
-        "EXISTS": 1,
-        "KEYS": 0,
-        "FLUSHALL": 0,
-        "DBSIZE": 0
+        "EXIT": (0,),
+        "PING": (0,),
+        "SET": (2, 4),
+        "GET": (1,),
+        "DEL": (1,),
+        "EXISTS": (1,),
+        "KEYS": (0,),
+        "FLUSHALL": (0,),
+        "DBSIZE": (0,),
+        "EXPIRE": (2,),
+        "TTL": (1,)
     }
 
     while True:
@@ -40,20 +60,41 @@ def main() -> None:
             print("ERR command not found")
             continue
 
-        if len(args) != command_args[command]:
+        if len(args) not in command_args[command]:
             print(f"ERR wrong number of arguments for {command}")
             continue
 
+
         if command == "EXIT":
-            print("Goodbye!")
             break
         
         elif command == "PING":
             print("PONG")
 
         elif command == "SET":
-            db.set(*args)
-            print("OK")
+
+            if len(args) == 2:
+                db.set(*args)
+                print("OK")
+
+            elif len(args) == 4:
+                if args[2].upper() != "EX":
+                    print("ERR Syntax Error")
+                    continue
+                
+                try:
+                    seconds = int(args[3])
+                    if seconds <= 0:
+                        print("Expiration time must be greater than 0")
+                        continue
+                except ValueError as e:
+                    print(f"ERR {e}")
+                    continue
+
+                # pass it into expire function
+                db.set(args[0], args[1], seconds=seconds)
+                print("OK")
+
         
         elif command == "GET":
             value = db.get(*args)
@@ -82,7 +123,21 @@ def main() -> None:
 
         elif command == "DBSIZE":
             print(db.size())
-        
+
+        elif command == "TTL":
+            print(db.ttl(*args))
+
+        elif command == "EXPIRE":
+            try:
+                key = args[0]
+                seconds = int(args[1])
+            except ValueError as e:
+                print(f"ERR {e}")
+                continue
+            
+            print(int(db.expire(key, seconds)))
+
+
 if __name__ == "__main__":
     main()
 
