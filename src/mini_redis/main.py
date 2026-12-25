@@ -1,9 +1,27 @@
-from mini_redis.storage import StorageEngine
+from mini_redis.storage import StorageEngine 
+from mini_redis.expiration import  ExpirationWorker
 import shlex
 
 def main() -> None:
 
     db = StorageEngine()
+
+    worker = ExpirationWorker(db, interval=10)
+    worker.start()
+
+    try:
+        run_cli(db)
+
+    except (KeyboardInterrupt, EOFError):
+        print("\nShutting down Mini-Redis...")
+
+    finally:
+        worker.stop()
+        print("Goodbye!")
+
+
+
+def run_cli(db: StorageEngine) -> None:
 
     print("Mini-Redis v0.1.0")
 
@@ -48,7 +66,6 @@ def main() -> None:
 
 
         if command == "EXIT":
-            print("Goodbye!")
             break
         
         elif command == "PING":
@@ -75,8 +92,7 @@ def main() -> None:
                     continue
 
                 # pass it into expire function
-                db.set(args[0], args[1])
-                db.expire(args[0], seconds)
+                db.set(args[0], args[1], seconds=seconds)
                 print("OK")
 
         
