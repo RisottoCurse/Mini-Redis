@@ -276,4 +276,4 @@ Mini-Redis is an educational project and is not intended to replace production R
 
 ## Project Status
 
-**In development — Phase 1: In-Memory Key-Value Store**
+**In development — Phase 5: Data Persistance**
