@@ -1,5 +1,7 @@
 from mini_redis.storage import StorageEngine
 from unittest.mock import patch
+from mini_redis.persistence import PersistenceManager
+import json
 import pytest
 
 @pytest.fixture
@@ -81,7 +83,7 @@ def test_snapshot_mutation_does_not_affect_db(db):
 
     
 def test_db_mutation_does_not_affect_snapshot(db):
-    
+
     with patch("mini_redis.storage.time.monotonic", return_value=1000.0):
         db.set("name", "Art")
         db.expire("name", 10)
@@ -93,3 +95,93 @@ def test_db_mutation_does_not_affect_snapshot(db):
 
         assert snapshot["data"]["name"] == "Art"
         assert snapshot["expires"]["name"] == 1010.0
+
+
+def test_save_creates_file(tmp_path):
+    
+    filepath = tmp_path / "dump.json"
+
+    persistence = PersistenceManager(filepath)
+
+    snapshot = {
+        "data": {"name": "Art"},
+        "expires": {}
+    }
+
+    persistence.save(snapshot)
+
+    assert filepath.is_file()
+
+
+def test_save_creates_parent_directories(tmp_path):
+    filepath = tmp_path / "dump.json"
+
+    persistence = PersistenceManager(filepath)
+
+    snapshot = {
+        "data": {"name": "Art"},
+        "expires": {}
+    }
+
+    persistence.save(snapshot)
+
+    assert filepath.parent.is_dir()
+
+
+def test_save_correct_contents(tmp_path):
+    filepath = tmp_path / "dump.json"
+
+    persistence = PersistenceManager(filepath)
+
+    snapshot = {
+        "data": {"name": "Art"},
+        "expires": {}
+    }
+
+    persistence.save(snapshot)
+
+    contents = filepath.read_text(encoding="utf-8") # returns Python string containing JSON document
+    # print(type(contents)) # <class 'str'>
+
+    assert json.loads(contents) == snapshot # json loads() deserialises contents(convers JSON string to dict())
+
+
+def test_save_overwrites_existing_file(tmp_path):
+    filepath = tmp_path / "dump.json"
+
+    persistence = PersistenceManager(filepath)
+
+    snapshot = {
+        "data": {"name": "Art"},
+        "expires": {}
+    }
+
+    persistence.save(snapshot)
+
+    snapshot = {
+        "data": {"name": "Vandelay"},
+        "expires": {}
+    }
+
+    persistence.save(snapshot)
+
+    contents = filepath.read_text(encoding="utf-8")
+
+    assert json.loads(contents)["data"]["name"] == "Vandelay"
+
+
+def test_save_empty_snapshot(tmp_path):
+    filepath = tmp_path / "dump.json"
+
+    persistence = PersistenceManager(filepath)
+
+    snapshot = {
+        "data": {},
+        "expires": {}
+    }
+
+    persistence.save(snapshot)
+
+    assert filepath.is_file()
+
+    
