@@ -184,4 +184,150 @@ def test_save_empty_snapshot(tmp_path):
 
     assert filepath.is_file()
 
+
+def test_load_existing_file(tmp_path):
+
+    filepath = tmp_path / "dump.json"
+    persistence = PersistenceManager(filepath)
+
+    snapshot = {
+        "data": {"name": "Art"},
+        "expires": {}
+    }
+
+    persistence.save(snapshot)
+
+    assert persistence.load()["data"]["name"] == "Art"
+
+
+def test_load_missing_file(tmp_path):
+
+    filepath = tmp_path / "dump.json"
+    persistence = PersistenceManager(filepath)
+
+    assert persistence.load()["data"] == {}
+    assert persistence.load()["expires"] == {}
     
+
+def test_load_corrupted_file(tmp_path):
+    
+    filepath = tmp_path / "dumps.json"
+    filepath.write_text("{invalid json}", encoding="utf-8")
+
+    persistence = PersistenceManager(filepath)
+
+    with pytest.raises(ValueError, match="Corrupted database snapshot"):
+        persistence.load()
+
+def test_load_empty_snapshot(tmp_path):
+    
+    filepath = tmp_path / "dump.json"
+    persistence = PersistenceManager(filepath)
+
+    snapshot = {
+        "data": {},
+        "expires": {}
+    }
+
+    persistence.save(snapshot)
+
+    assert persistence.load()["data"] == {}
+    assert persistence.load()["expires"] == {}
+
+
+def test_restore_valid_snapshot(db):
+
+    snapshot = {
+        "data": {"name": "Art", "city": "London"},
+        "expires": {}
+    }
+
+    db.restore(snapshot)
+
+    assert db.get("name") == "Art"
+    assert db.get("city") == "London"
+    assert db.size() == 2
+
+
+def test_restore_empty_snapshot(db):
+    
+    db.set("name", "Art")
+
+    snapshot = {
+        "data": {},
+        "expires": {}
+    }
+
+    db.restore(snapshot)
+
+    assert db.size() == 0
+    assert db.get("name") is None
+
+
+def test_restore_replaces_existing_data(db):
+    
+    db.set("name", "Art")
+    db.set("city", "London")
+    
+    snapshot = {
+        "data": {"name": "Vandelay"},
+        "expires": {}
+    }
+
+    db.restore(snapshot)
+
+    assert db.get("name") == "Vandelay"
+    assert db.get("city") is None
+    assert db.size() == 1
+
+
+def test_restore_independent_copy(db):
+    with patch("mini_redis.storage.time.monotonic", return_value=1000.0):
+        snapshot = {
+            "data": {"name": "Art"},
+            "expires": {"name": 1010.0}
+        }
+
+        db.restore(snapshot)
+
+        # Modify the original snapshot
+        snapshot["data"]["name"] = "Vandelay"
+        snapshot["expires"]["name"] = 1050.0
+
+        # Database should remain unchanged
+        assert db.get("name") == "Art"
+        assert db.ttl("name") == 10 
+    
+
+def test_restore_removes_expired_keys(db):
+    
+    snapshot = {
+        "data": {
+            "name": "Art",
+            "city": "London",
+            "country": "UK"
+        },
+        "expires": {
+            "name": 1010.0,
+            "city": 1050.0
+        }
+    }
+    with patch("mini_redis.storage.time.monotonic", return_value=1020.0):
+
+        db.restore(snapshot)
+
+        assert "name" not in db._data
+        assert "name" not in db._expires
+
+        assert db.get("city") == "London"
+        assert db.ttl("city") == 30
+
+        assert db.get("country") == "UK"
+        assert db.ttl("country") == -1
+
+        assert db.size() == 2
+
+
+
+    
+
