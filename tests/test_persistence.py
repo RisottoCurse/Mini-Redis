@@ -1,8 +1,12 @@
 from mini_redis.storage import StorageEngine
-from unittest.mock import patch
 from mini_redis.persistence import PersistenceManager
+
+from unittest.mock import patch
+from pathlib import Path
+
 import json
 import pytest
+
 
 @pytest.fixture
 def db() -> StorageEngine:
@@ -577,7 +581,229 @@ def test_multiple_restarts_preserve_ttl(db):
         assert db3.get("name") is None
         assert db3.ttl("name") == -2
         assert db3.size() == 0
-        
+
+
+# ATOMIC FILE WRITES TEST 
+
+def test_save_replace_failure(tmp_path):
+
+    filepath = tmp_path / "dump.json"
+    persistence = PersistenceManager(filepath)
+
+    original = {
+        "data": {"name": "Art"},
+        "expires": {}
+    }
+
+    updated = {
+        "data": {"name": "Vandelay"},
+        "expires": {}
+    }  
+
+    # Save original database
+    persistence.save(original)
+
+    # Simulate replacement failure
+    with patch(
+        "mini_redis.persistence.os.replace",
+        side_effect=OSError("Replacement failed")
+    ):
+        with pytest.raises(OSError):
+            persistence.save(updated)
+
+    # Verify original snapshot survived
+    assert persistence.load() == original
+
+    # Verify temporary files were removed
+    assert list(tmp_path.glob("*.tmp")) == []
+
+
+
+# Verify that saving a snapshot creates a valid JSON file when no previous file exists.
+def test_atomic_save_creates_file(tmp_path):
+    
+    filepath = tmp_path / "dump.json"
+    persistence = PersistenceManager(filepath)
+
+    snapshot = {
+        "data": {"name": "Art"},
+        "expires": {}
+    }
+
+    assert not filepath.exists()
+
+    persistence.save(snapshot)
+
+    assert filepath.exists()
+    assert filepath.is_file()
+
+    with open(filepath, "r", encoding="utf-8") as f:
+        assert json.load(f) == snapshot
+
+
+# Verify that a second save completely replaces the previous snapshot.
+def test_atomic_save_overwrites_existing_file(tmp_path):
+
+    filepath = tmp_path / "dump.json"
+    persistence = PersistenceManager(filepath)
+
+    original = {
+        "data": {"name": "Art"},
+        "expires": {}
+    }
+
+    updated = {
+        "data": {"name": "Vandelay"},
+        "expires": {}
+    } 
+
+    persistence.save(original)
+
+    assert persistence.load() == original
+
+    persistence.save(updated)
+
+    load_snapshot = persistence.load()
+
+    assert load_snapshot == updated
+    assert load_snapshot["data"]["name"] == "Vandelay"
+    assert "city" not in load_snapshot
+
+# Verify that repeated successful saves do not accumulate temporary files.
+def test_atomic_save_no_temp_files_remaining(tmp_path):
+
+    filepath = tmp_path / "dump.json"
+    persistence = PersistenceManager(filepath)
+
+    snapshot = {
+        "data": {"name": "Art"},
+        "expires": {}
+    }
+
+    for _ in range(5):
+        persistence.save(snapshot)
+        assert list(tmp_path.glob("*.tmp")) == []
+
+
+    assert (tmp_path / "dump.json").exists()
+    assert len(list(tmp_path.iterdir())) == 1
+
+# Verify that a JSON serialisation failure does not corrupt an existing snapshot.
+def test_save_serialization_failure(tmp_path):
+
+    filepath = tmp_path / "dump.json"
+    persistence = PersistenceManager(filepath)
+
+    valid = {
+        "data": {"name": "Art"},
+        "expires": {}
+    }
+
+    invalid = {
+        "data": {"name": "Art",
+                 "numbers": {1, 2, 3}
+                 },
+        "expires": {}
+    }
+
+    persistence.save(valid)
+
+    with pytest.raises(TypeError):
+        persistence.save(invalid)
+
+    assert persistence.load() == valid
+    assert list(tmp_path.glob("*.tmp")) == []
+
+# Verify that the original database survives a failure while synchronising the temporary file to disk.
+def test_save_fsync_failure(tmp_path):
+    
+    filepath = tmp_path / "dump.json"
+    persistence = PersistenceManager(filepath)
+
+    original = {
+        "data": {"name": "Art"},
+        "expires": {}
+    }
+
+    updated = {
+        "data": {"name": "Vandelay"},
+        "expires": {}
+    } 
+
+    persistence.save(original)
+
+    # Simulate replacement failure
+    with patch(
+        "mini_redis.persistence.os.fsync",
+        side_effect=OSError("Disk synchronisation failed")
+    ):
+        with pytest.raises(OSError):
+            persistence.save(updated)
+
+
+        assert persistence.load() == original
+        assert list(tmp_path.glob("*.tmp")) == []
+
+
+# Verify that a failed first save leaves the directory clean, even when there is no previous snapshot.  
+def test_save_cleans_up_temp_files_on_failure(tmp_path):
+
+    filepath = tmp_path / "dump.json"
+    persistence = PersistenceManager(filepath)
+
+    original = {
+        "data": {"name": "Art"},
+        "expires": {}
+    }
+
+    assert not filepath.exists()
+
+    # Simulate replacement failure
+    with patch(
+        "mini_redis.persistence.json.dump",
+        side_effect=OSError("Disk full")
+    ):
+        with pytest.raises(OSError):
+            persistence.save(original)
+
+    assert list(tmp_path.glob("*.tmp")) == []
+
+
+# Verify that the original exception reaches the calling code without being swallowed or replaced by another exception.
+def test_save_propagates_exception(tmp_path):
+
+    filepath = tmp_path / "dump.json"
+    persistence = PersistenceManager(filepath)
+
+    snapshot = {
+        "data": {"name": "Art"},
+        "expires": {}
+    }
+
+    error = PermissionError("Permission denied")
+
+    with patch(
+        "mini_redis.persistence.tempfile.NamedTemporaryFile",
+        side_effect=error
+    ):
+        with pytest.raises(PermissionError) as exc_info:
+            persistence.save(snapshot)
+
+
+    assert exc_info.value is error
+    assert str(exc_info.value) == "Permission denied"
+
+    assert not filepath.exists()
+    assert list(tmp_path.iterdir()) == []
+
+
+
+
+
+
+
+
+
 
 
 
@@ -585,8 +811,26 @@ def test_multiple_restarts_preserve_ttl(db):
 
 
     
-
-
-
     
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
