@@ -39,7 +39,6 @@ class StorageEngine:
             
             return 0
 
-
     def exists(self, key: str) -> bool:
         with self._lock:
             self._purge_if_expired(key)
@@ -112,7 +111,22 @@ class StorageEngine:
                 "data": self._data.copy(),
                 "expires": self._expires.copy()
             }
+        
+    def restore(self, snapshot: dict) -> None:
 
+        if not isinstance(snapshot, dict):
+            raise ValueError("Invalid snapshot")
+
+        if not isinstance(snapshot.get("data"), dict):
+            raise ValueError("Invalid snapshot data")
+        
+        if not isinstance(snapshot.get("expires"), dict):
+            raise ValueError("Invalid snapshot expires")
+        
+        with self._lock:
+            self._data = snapshot["data"].copy()
+            self._expires = snapshot["expires"].copy()
+            self._purge_all_expired()
 
 
     def _is_expired(self, key: str) -> bool:
