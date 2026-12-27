@@ -115,8 +115,8 @@ class StorageEngine:
             expires = {}
 
             for key, expiry in self._expires.items():
-                ttl = expiry - mono_now
-                unix_expiry = ttl + unix_now
+                remaining_ttl = expiry - mono_now
+                unix_expiry = remaining_ttl + unix_now
                 expires[key] = unix_expiry
 
             return {

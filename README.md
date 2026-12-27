@@ -73,7 +73,56 @@ The objectives are to:
 
 The core implementation will primarily use the Python standard library.
 
-## 5. Proposed Architecture
+## 5. Installation and Setup (macOS)
+
+### Create a virtual environment
+
+Open Terminal in the repository root, the directory containing `pyproject.toml`. Check that your Python version meets the `requires-python` constraint if the file specifies one.
+
+```zsh
+python3 --version
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+### Install Mini-Redis and its dependencies
+
+```zsh
+python -m pip install --upgrade pip
+python -m pip install -e .
+```
+
+The dot refers to the current directory. pip installs Mini-Redis and the dependencies listed under `[project]` in `pyproject.toml`. The `-e` flag installs the package in editable mode, so changes to the Python source take effect the next time you run it.
+
+If `pyproject.toml` defines a `dev` extra under `[project.optional-dependencies]`, use the following command in place of `python -m pip install -e .` to include the development tools. The quotes keep zsh from interpreting the square brackets as a filename pattern.
+
+```zsh
+python -m pip install -e ".[dev]"
+```
+
+### Verify the installation
+
+Check that Python loads Mini-Redis from your checkout. The printed path should end in `src/mini_redis/__init__.py`.
+
+```zsh
+python -c "import mini_redis; print(mini_redis.__file__)"
+```
+
+To run the tests, install pytest with `python -m pip install pytest` if the project dependencies did not include it. Then run the suite from the repository root.
+
+```zsh
+python -m pytest -q
+```
+
+### Return to the project
+
+Run `deactivate` when you finish. In a new Terminal session, return to the repository root and reactivate the existing environment.
+
+```zsh
+source .venv/bin/activate
+```
+
+## 6. Proposed Architecture
 
 ```text
              ┌──────────────┐
@@ -104,7 +153,7 @@ The core implementation will primarily use the Python standard library.
         └──────────┘ └─────────────┘
 ```
 
-## 6. Planned Commands
+## 7. Planned Commands
 
 ### Basic commands
 
@@ -166,7 +215,7 @@ mini-redis> GET name
 (nil)
 ```
 
-## 7. Initial Repository Structure
+## 8. Initial Repository Structure
 
 ```text
 mini-redis/
@@ -199,7 +248,7 @@ mini-redis/
 └── docs/
 ```
 
-## 8. Outcome Will Use
+## 9. Outcome Will Use
 
 ### Python
 
@@ -257,7 +306,7 @@ mini-redis/
 - Version control
 - Technical documentation
 
-## 9. Expected Outcome
+## 10. Expected Outcome
 
 By the end of the project, Mini-Redis should be a functional, network-accessible, in-memory database capable of handling multiple clients, processing commands, expiring keys and persisting data.
 
@@ -265,7 +314,7 @@ The application should be accompanied by automated tests, performance benchmarks
 
 Mini-Redis is an educational project and is not intended to replace production Redis or provide full Redis compatibility.
 
-## 10. References
+## 11. References
 
 - [Redis Documentation](https://redis.io/docs/latest/)
 - [Redis Serialization Protocol](https://redis.io/docs/latest/develop/reference/protocol-spec/)

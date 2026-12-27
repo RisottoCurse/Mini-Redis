@@ -8,7 +8,7 @@ import pytest
 def db() -> StorageEngine:
     return StorageEngine()
 
-def test_snapshot_is_independent(db):
+def test_snapshot_is_independent_from_db(db):
 
     db.set("name", "Ash")
     snapshot = db.snapshot()
@@ -38,12 +38,16 @@ def test_snapshot_contains_data(db):
 
 def test_snapshot_contains_expirations(db):
 
-    with patch("mini_redis.storage.time.monotonic", return_value = 1000.0):
+    with (
+        patch("mini_redis.storage.time.monotonic", return_value=1000.0),
+        patch("mini_redis.storage.time.time", return_value=1700000000.0)
+    ):
+        
         db.set("name", "Art")
         db.expire("name", 10)
         snapshot = db.snapshot()
 
-    assert snapshot["expires"]["name"] == 1010.0
+    assert snapshot["expires"]["name"] == 1700000010.0
     
 
 def test_snapshot_excludes_expired_keys(db):
@@ -59,24 +63,31 @@ def test_snapshot_excludes_expired_keys(db):
 
 
 def test_snapshot_is_independent(db):
-    with patch("mini_redis.storage.time.monotonic", return_value = 1000.0):
+    with (
+        patch("mini_redis.storage.time.monotonic", return_value=1000.0),
+        patch("mini_redis.storage.time.time", return_value=1700000000.0)
+    ):
+
         db.set("name", "Art")
         db.expire("name", 10)
         snapshot = db.snapshot()
-    with patch("mini_redis.storage.time.monotonic", return_value = 1010.0):
 
-        assert snapshot["expires"]["name"] == 1010
+        assert snapshot["expires"]["name"] == 1700000010.0
 
 def test_snapshot_mutation_does_not_affect_db(db):
 
-    with patch("mini_redis.storage.time.monotonic", return_value=1000.0):
+    with (
+        patch("mini_redis.storage.time.monotonic", return_value=1000.0),
+        patch("mini_redis.storage.time.time", return_value=1700000000.0)
+    ):
+
         db.set("name", "Art")
         db.expire("name", 10)
 
         snapshot = db.snapshot()
 
         snapshot["data"]["name"] = "Bob"
-        snapshot["expires"]["name"] = 2000.0
+        snapshot["expires"]["name"] = 1700000010.0
 
         assert db.get("name") == "Art"
         assert db.ttl("name") == 10
@@ -84,7 +95,11 @@ def test_snapshot_mutation_does_not_affect_db(db):
     
 def test_db_mutation_does_not_affect_snapshot(db):
 
-    with patch("mini_redis.storage.time.monotonic", return_value=1000.0):
+    with (
+        patch("mini_redis.storage.time.monotonic", return_value=1000.0),
+        patch("mini_redis.storage.time.time", return_value=1700000000.0)
+    ):
+        
         db.set("name", "Art")
         db.expire("name", 10)
 
@@ -94,7 +109,7 @@ def test_db_mutation_does_not_affect_snapshot(db):
         db.expire("name", 50)
 
         assert snapshot["data"]["name"] == "Art"
-        assert snapshot["expires"]["name"] == 1010.0
+        assert snapshot["expires"]["name"] == 1700000010.0
 
 
 def test_save_creates_file(tmp_path):
@@ -282,17 +297,21 @@ def test_restore_replaces_existing_data(db):
 
 
 def test_restore_independent_copy(db):
-    with patch("mini_redis.storage.time.monotonic", return_value=1000.0):
+    with (
+            patch("mini_redis.storage.time.monotonic", return_value=1000.0),
+            patch("mini_redis.storage.time.time", return_value=1700000000.0)
+        ):
+
         snapshot = {
             "data": {"name": "Art"},
-            "expires": {"name": 1010.0}
+            "expires": {"name": 1700000010.0}
         }
 
         db.restore(snapshot)
 
         # Modify the original snapshot
         snapshot["data"]["name"] = "Vandelay"
-        snapshot["expires"]["name"] = 1050.0
+        snapshot["expires"]["name"] = 1700000050.0
 
         # Database should remain unchanged
         assert db.get("name") == "Art"
@@ -333,9 +352,9 @@ def test_snapshot_converts_expiry_to_unix(db):
 
     with (
         patch("mini_redis.storage.time.monotonic", return_value=1000.0),
-        patch("mini_redis.storage.time.", return_value=1700000000.0)
+        patch("mini_redis.storage.time.time", return_value=1700000000.0)
     ):
-        db.set("name", "Ash")
+        db.set("name", "Art")
         db.expire("name", 60)
 
         snapshot = db.snapshot()
@@ -344,9 +363,25 @@ def test_snapshot_converts_expiry_to_unix(db):
         assert snapshot["expires"]["name"] == 1700000060.0
 
 
-# Internal monotonic timestamps remain unchanged
+# Verify that creating a snapshot does not modify the internal expiration dictionary
 def test_snapshot_preserves_internal_expiry(db):
 
+    with (
+        patch("mini_redis.storage.time.monotonic", return_value=1000.0),
+        patch("mini_redis.storage.time.time", return_value=1700000000.0)
+    ):
+        db.set("name", "Art")
+        db.expire("name", 60)
+
+        internal_exp = db._expires["name"]
+
+        snapshot = db.snapshot()
+
+        assert internal_exp == 1060.0
+        assert snapshot["expires"]["name"] == 1700000060.0
+        assert db.ttl('name') == 60
+
+    
 
 # Remaining TTL accounts for downtime
 def test_restore_preserves_remaining_ttl(db):
@@ -366,31 +401,190 @@ def test_restore_preserves_remaining_ttl(db):
         assert db.get("name") == "Art"
         assert db.ttl("name") == 20
 
-        
-    
-
-
-    
+  
 
 # Keys expired during downtime are discarded
 def test_restore_removes_expired_keys(db):
-    pass
+
+    with (
+        patch("mini_redis.storage.time.monotonic", return_value=1000.0),
+        patch("mini_redis.storage.time.time", return_value=1700000000.0)
+    ):
+        
+        snapshot = {
+            "data": {"name": "Art"},
+            "expires": {"name": 1700000060.0}
+        }
+
+    with (
+        patch("mini_redis.storage.time.monotonic", return_value=1080.0),
+        patch("mini_redis.storage.time.time", return_value=1700000080.0)
+    ):
+        
+        # convert back to monotonic time
+        db.restore(snapshot)
+
+        assert "name" not in db._data
+        assert "name" not in db._expires
+
+        assert db.get("name") is None
+        assert db.ttl("name") == -2
+        assert db.size() == 0
+
 
 # Permanent keys survive restarts
 def test_restore_preserves_permanent_keys(db):
-    pass	
 
-# Changed monotonic reference is handled correctly
-def test_restore_after_system_reboot(db):
-    pass	
+    snapshot = {
+        "data": {"name": "Art"},
+        "expires": {}
+    }
 
-# A remaining TTL of zero removes the key
+    with (
+        patch("mini_redis.storage.time.monotonic", return_value=500.0),
+        patch("mini_redis.storage.time.time", return_value=1700005000.0)
+    ):
+        db.restore(snapshot)
+
+        assert db.get("name") == "Art"
+        assert db.ttl("name") == -1
+        assert "name" not in db._expires
+        assert db.size() == 1
+
+# Verify that a key is considered expired when its remaining lifetime is exactly zero.
 def test_restore_exact_expiration_boundary(db):
-    pass	
+    
+    snapshot = {
+        "data": {"name": "Art"},
+        "expires": {"name": 1700000060.0}
+    }
 
-# Repeated restarts do not extend lifetime
+    with (
+        patch("mini_redis.storage.time.monotonic", return_value=100.0),
+        patch("mini_redis.storage.time.time", return_value=1700000060.0)
+    ):
+        db.restore(snapshot)
+
+        assert "name" not in db._data
+        assert "name" not in db._expires
+
+        assert db.get("name") is None
+        assert db.ttl("name") == -2
+        assert db.size() == 0
+    
+# Verify that restoration correctly handles multiple keys with different expiration conditions simultaneously.
+def test_restore_mixed_keys(db):
+    
+    snapshot = {
+        
+        "data": {
+            "name": "Art",
+            "city": "London",
+            "country": "UK"
+        },
+
+        "expires": {
+            "name": 1700000060.0,
+            "city": 1700000200.0
+        }
+    }
+
+    with (
+        patch("mini_redis.storage.time.monotonic", return_value=500.0),
+        patch("mini_redis.storage.time.time", return_value=1700000100.0)
+    ):
+        db.restore(snapshot)
+
+        # expired key
+        assert "name" not in db._data
+        assert "name" not in db._expires
+        assert db.get("name") is None
+        assert db.ttl("name") == -2
+     
+        # active key
+        assert db.get("city") == "London"
+        assert db.ttl("city") == 100
+        assert db._expires["city"] == 600
+
+        # permanent key
+        assert db.get("country") == "UK"
+        assert db.ttl("country") == -1
+        assert "country" not in db._expires
+
+        # database integrity
+        assert db.size() == 2
+        assert len(db._expires) == 1
+    
+# Verify that multiple save and restore cycles never reset or extend the original expiration time.
 def test_multiple_restarts_preserve_ttl(db):
-    pass	
+
+    # Stage 1: Initial database
+    with (
+        patch("mini_redis.storage.time.monotonic", return_value=1000.0),
+        patch("mini_redis.storage.time.time", return_value=1700000000.0)
+    ):
+        db.set("name", "Art")
+        db.expire("name", 100)
+
+        assert db.ttl("name") == 100
+
+        snapshot1 = db.snapshot()
+
+        assert db._expires["name"] == 1100.0
+        assert snapshot1["expires"]["name"] == 1700000100.0
+
+    # Stage 2: First restart after 30 seconds
+    with (
+        patch("mini_redis.storage.time.monotonic", return_value=15.0),
+        patch("mini_redis.storage.time.time", return_value=1700000030.0)
+    ):
+        db2 = StorageEngine()
+
+        db2.restore(snapshot1)
+
+        assert db2.get("name") == "Art"
+        assert db2.ttl("name") == 70
+        assert db2._expires["name"] == 85.0
+
+        snapshot2 = db2.snapshot()
+
+        assert snapshot2["expires"]["name"] == 1700000100.0
+
+    # Stage 3: Second restart after another 40 seconds
+    with (
+        patch("mini_redis.storage.time.monotonic", return_value=5.0),
+        patch("mini_redis.storage.time.time", return_value=1700000070.0)
+    ):
+        db3 = StorageEngine()
+
+        db3.restore(snapshot2)
+
+        assert db3.get("name") == "Art"
+        assert db3.ttl("name") == 30
+        assert db3._expires["name"] == 35.0
+
+        snapshot3 = db3.snapshot()
+
+        assert snapshot3["expires"]["name"] == 1700000100.0
+
+    # Stage 4: Original expiration reached
+
+    with (
+        patch("mini_redis.storage.time.monotonic", return_value=35.0),
+        patch("mini_redis.storage.time.time", return_value=1700000100.0)
+    ):
+        
+        assert db3.get("name") is None
+        assert db3.ttl("name") == -2
+        assert db3.size() == 0
+        
+
+
+
+
+
+
+    
 
 
 
