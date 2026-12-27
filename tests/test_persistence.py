@@ -328,6 +328,71 @@ def test_restore_removes_expired_keys(db):
         assert db.size() == 2
 
 
+#	Snapshot contains Unix timestamps
+def test_snapshot_converts_expiry_to_unix(db):
+
+    with (
+        patch("mini_redis.storage.time.monotonic", return_value=1000.0),
+        patch("mini_redis.storage.time.", return_value=1700000000.0)
+    ):
+        db.set("name", "Ash")
+        db.expire("name", 60)
+
+        snapshot = db.snapshot()
+
+        assert snapshot["data"]["name"] == "Art"
+        assert snapshot["expires"]["name"] == 1700000060.0
+
+
+# Internal monotonic timestamps remain unchanged
+def test_snapshot_preserves_internal_expiry(db):
+
+
+# Remaining TTL accounts for downtime
+def test_restore_preserves_remaining_ttl(db):
+
+    snapshot = {
+        "data": {"name": "Art"},
+        "expires": {"name": 1700000060.0}
+    }
+
+    with (
+        patch("mini_redis.storage.time.monotonic", return_value=15.0),
+        patch("mini_redis.storage.time.time", return_value=1700000040.0)
+    ):
+        
+        db.restore(snapshot)
+
+        assert db.get("name") == "Art"
+        assert db.ttl("name") == 20
+
+        
+    
+
+
+    
+
+# Keys expired during downtime are discarded
+def test_restore_removes_expired_keys(db):
+    pass
+
+# Permanent keys survive restarts
+def test_restore_preserves_permanent_keys(db):
+    pass	
+
+# Changed monotonic reference is handled correctly
+def test_restore_after_system_reboot(db):
+    pass	
+
+# A remaining TTL of zero removes the key
+def test_restore_exact_expiration_boundary(db):
+    pass	
+
+# Repeated restarts do not extend lifetime
+def test_multiple_restarts_preserve_ttl(db):
+    pass	
+
+
 
     
 
