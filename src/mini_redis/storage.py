@@ -77,6 +77,7 @@ class StorageEngine:
             self._expires[key] = time.monotonic() + seconds
             return True
         
+        
     def ttl(self, key: str) -> int:
         with self._lock:
             self._purge_if_expired(key)
@@ -107,9 +108,20 @@ class StorageEngine:
     def snapshot(self) -> dict:
         with self._lock: 
             self._purge_all_expired()
+
+            mono_now = time.monotonic()
+            unix_now = time.time()
+
+            expires = {}
+
+            for key, expiry in self._expires.items():
+                remaining_ttl = expiry - mono_now
+                unix_expiry = remaining_ttl + unix_now
+                expires[key] = unix_expiry
+
             return {
                 "data": self._data.copy(),
-                "expires": self._expires.copy()
+                "expires": expires
             }
         
     def restore(self, snapshot: dict) -> None:
@@ -124,9 +136,30 @@ class StorageEngine:
             raise ValueError("Invalid snapshot expires")
         
         with self._lock:
-            self._data = snapshot["data"].copy()
-            self._expires = snapshot["expires"].copy()
-            self._purge_all_expired()
+        
+            mono_now = time.monotonic()
+            unix_now = time.time()
+
+            data = snapshot["data"].copy()
+            expires = {}
+
+            for key, expiry in snapshot["expires"].items():
+                
+                # Calculate remaining lifetime
+                remaining = expiry - unix_now
+
+                # Discard keys that expired during downtime                
+                if remaining <= 0:
+                    data.pop(key, None)
+                    continue
+
+                # Convert Unix timestamp to monotonic timestamp
+                mono_expiry = mono_now + remaining
+                expires[key] = mono_expiry
+
+            self._expires = expires
+            self._data = data
+
 
 
     def _is_expired(self, key: str) -> bool:
