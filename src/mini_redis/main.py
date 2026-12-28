@@ -1,5 +1,10 @@
+from pathlib import Path
+
 from mini_redis.storage import StorageEngine 
 from mini_redis.expiration import  ExpirationWorker
+from mini_redis.persistence import PersistenceManager
+from mini_redis.exceptions import SnapshotError
+
 import shlex
 
 def main() -> None:
@@ -7,10 +12,12 @@ def main() -> None:
     db = StorageEngine()
 
     worker = ExpirationWorker(db, interval=10)
+    persistence = PersistenceManager(Path("data/dump.json"))
+
     worker.start()
 
     try:
-        run_cli(db)
+        run_cli(db, persistence)
 
     except (KeyboardInterrupt, EOFError):
         print("\nShutting down Mini-Redis...")
@@ -21,7 +28,7 @@ def main() -> None:
 
 
 
-def run_cli(db: StorageEngine) -> None:
+def run_cli(db: StorageEngine, persistence: PersistenceManager) -> None:
 
     print("Mini-Redis v0.1.0")
 
@@ -36,7 +43,9 @@ def run_cli(db: StorageEngine) -> None:
         "FLUSHALL": (0,),
         "DBSIZE": (0,),
         "EXPIRE": (2,),
-        "TTL": (1,)
+        "TTL": (1,),
+        "SAVE": (0,),
+        "LOAD": (0,)
     }
 
     while True:
@@ -136,6 +145,37 @@ def run_cli(db: StorageEngine) -> None:
                 continue
             
             print(int(db.expire(key, seconds)))
+
+        elif command == "SAVE":
+
+            try:
+                snapshot = db.snapshot()
+                persistence.save(snapshot)
+                print("OK")
+
+            except SnapshotError as e:
+                print(f"ERR {e}")
+
+            except OSError as e:
+                print(f"ERR {e}")
+
+        elif command == "LOAD":
+
+            try:
+                snapshot = persistence.load()
+                db.restore(snapshot)
+                print("OK")
+
+            except SnapshotError as e:
+                print(f"ERR {e}")
+
+            except FileNotFoundError:
+                print("ERR No snapshot file found")
+
+            except OSError as e:
+                print(f"ERR {e}")
+
+
 
 
 if __name__ == "__main__":

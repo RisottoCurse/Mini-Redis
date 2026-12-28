@@ -225,8 +225,8 @@ def test_load_missing_file(tmp_path):
     filepath = tmp_path / "dump.json"
     persistence = PersistenceManager(filepath)
 
-    assert persistence.load()["data"] == {}
-    assert persistence.load()["expires"] == {}
+    with pytest.raises(FileNotFoundError):
+        persistence.load()
     
 
 def test_load_corrupted_file(tmp_path):

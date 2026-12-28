@@ -62,13 +62,15 @@ class PersistenceManager:
         
         except UnicodeDecodeError as e:
             raise SnapshotError("Invalid UTF-8 encoding") from e
+        
+        # except FileNotFoundError as e:
+        #     return SnapshotError(f"error: {e}")
 
-
-        except FileNotFoundError:
-            return {
-                "data": {},
-                "expires": {}
-            }
+        # except FileNotFoundError:
+        #     return {
+        #         "data": {},
+        #         "expires": {}
+        #     }
                             
 
 
