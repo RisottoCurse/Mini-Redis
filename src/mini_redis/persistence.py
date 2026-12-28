@@ -3,6 +3,7 @@ import os
 import tempfile
 
 from pathlib import Path
+from mini_redis.exceptions import SnapshotError
 
 
 # Serializing JSON converts an in-memory object or data structure into a JSON string (or byte stream) for storage or transmission, 
@@ -53,17 +54,21 @@ class PersistenceManager:
     def load(self) -> dict:
 
         try:
-            contents = self._filepath.read_text(encoding="utf-8")
-            return json.loads(contents)
+            with self._filepath.open("r", encoding="utf-8") as f:
+                return json.load(f)
+            
+        except json.JSONDecodeError as e:
+            raise SnapshotError(f"Invalid JSON at line {e.lineno}, column {e.colno}") from e
+        
+        except UnicodeDecodeError as e:
+            raise SnapshotError("Invalid UTF-8 encoding") from e
+
 
         except FileNotFoundError:
             return {
                 "data": {},
                 "expires": {}
             }
-        
-        except json.JSONDecodeError as e:
-            raise ValueError("Corrupted database snapshot") from e
                             
 
 

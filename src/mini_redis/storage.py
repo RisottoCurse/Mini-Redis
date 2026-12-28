@@ -1,5 +1,9 @@
+import math
 import time
 import threading 
+
+from mini_redis.exceptions import SnapshotError
+
 
 class StorageEngine:
 
@@ -126,14 +130,7 @@ class StorageEngine:
         
     def restore(self, snapshot: dict) -> None:
 
-        if not isinstance(snapshot, dict):
-            raise ValueError("Invalid snapshot")
-
-        if not isinstance(snapshot.get("data"), dict):
-            raise ValueError("Invalid snapshot data")
-        
-        if not isinstance(snapshot.get("expires"), dict):
-            raise ValueError("Invalid snapshot expires")
+        self._validate_snapshot(snapshot)
         
         with self._lock:
         
@@ -179,4 +176,60 @@ class StorageEngine:
     def _purge_all_expired(self) -> None:
         for key in list(self._expires):
             self._purge_if_expired(key)
+
+
+    # Exceptions
+    @staticmethod
+    def _validate_snapshot(snapshot: dict) -> None:
+
+        if not isinstance(snapshot, dict):
+            raise SnapshotError("Snapshot must be dictionary")
+        
+        data = snapshot.get("data")
+        expires = snapshot.get("expires")
+        
+        if not isinstance(data, dict):
+            raise SnapshotError("Invalid or missing 'data' field")
+        
+        if not isinstance(expires, dict):
+            raise SnapshotError("Invalid or missing 'expires' field")
+        
+        # Validate stored keys and values
+        for key, value in snapshot["data"].items():
+
+            if not isinstance(key, str):
+                raise SnapshotError(
+                    f"Invalid key type. "
+                    f"Expected str, received {type(key).__name__}"
+                )
+            
+            if not isinstance(value, str):
+                raise SnapshotError(
+                    f"Invalid value for value '{key}'. "
+                    f"Expected str, received {type(value).__name__}"
+                )
+            
+        # Validate expiration timestamps
+        for key, expiry in snapshot["expires"].items():
+
+            if not isinstance(key, str):
+                raise SnapshotError("Expiration key must be a string")
+            
+            if key not in snapshot["data"]:
+                raise SnapshotError(f"{key} not present in snapshot")
+            
+            if isinstance(expiry, bool):
+                raise SnapshotError(f"Boolean expiration for key: '{key}'")
+
+            if not isinstance(expiry, (int, float)):
+                raise SnapshotError(f"Invalid expiration type for key '{key}'")
+            
+            if not math.isfinite(expiry):
+                raise SnapshotError(f"Invalid timestamp for: {key}, must be finite")
+            
+
+        
+
+
+
 
