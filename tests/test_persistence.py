@@ -1,5 +1,6 @@
 from mini_redis.storage import StorageEngine
 from mini_redis.persistence import PersistenceManager
+from mini_redis.exceptions import SnapshotError
 
 from unittest.mock import patch
 from pathlib import Path
@@ -235,7 +236,7 @@ def test_load_corrupted_file(tmp_path):
 
     persistence = PersistenceManager(filepath)
 
-    with pytest.raises(ValueError, match="Corrupted database snapshot"):
+    with pytest.raises(SnapshotError, match="Invalid JSON"):
         persistence.load()
 
 def test_load_empty_snapshot(tmp_path):
@@ -795,6 +796,154 @@ def test_save_propagates_exception(tmp_path):
 
     assert not filepath.exists()
     assert list(tmp_path.iterdir()) == []
+
+
+
+# Exceptions testing
+@pytest.mark.parametrize("snapshot", [
+    None,
+    [],
+    "invalid",
+    123,
+    True,
+    {},
+    {"data": {}},
+    {"expires": {}},
+    {"data": [], "expires": {}},
+    {"data": {}, "expires": []},
+])
+def test_restore_invalid_snapshot(db, snapshot):
+
+    with pytest.raises(SnapshotError):
+        db.restore(snapshot)
+
+
+@pytest.mark.parametrize("snapshot", [
+    {123: "Art"},
+    {None: "Art"},
+    {"name": 123},
+    {"name": None},
+    {"name": True},
+    {"name": []},
+    {"name": {}}  
+])
+def test_restore_invalid_data(db, snapshot):
+    with pytest.raises(SnapshotError):
+        db.restore(snapshot)
+
+
+
+@pytest.mark.parametrize("expiry", [
+    True,
+    False,
+    None,
+    "tomorrow",
+    [],
+    {},
+    float("nan"),
+    float("inf"),
+    float("-inf")
+])
+def test_restore_invalid_expiry(db, expiry):
+
+    snapshot = {
+        "data": {"name": "Art"},
+        "expires": {"name": expiry}
+    }
+
+    with pytest.raises(SnapshotError):
+        db.restore(snapshot)
+
+
+
+def test_restore_orphaned_expiry(db):
+
+    snapshot = {
+        "data": {"name": "Art"},
+        "expires": {"city": 1700000100.0}
+    }
+
+    with pytest.raises(SnapshotError):
+        db.restore(snapshot)
+
+def test_load_malformed_json(tmp_path):
+
+    filepath = tmp_path / "dump.json"
+
+    filepath.write_text('{"data":', encoding="utf-8")
+
+    persistence = PersistenceManager(filepath)
+
+    with pytest.raises(SnapshotError) as exc_info:
+        persistence.load()
+
+    assert isinstance(exc_info.value.__cause__, json.JSONDecodeError)
+
+
+def test_load_empty_file(tmp_path):
+
+    filepath = tmp_path / "dump.json"
+
+    filepath.touch()
+
+    persistence = PersistenceManager(filepath)
+
+    with pytest.raises(SnapshotError):
+        persistence.load()
+
+
+def test_load_invalid_encoding(tmp_path):
+
+    filepath = tmp_path / "dump.json"
+
+    filepath.write_bytes(b"\xff\xfe\xfa")
+
+    persistence = PersistenceManager(filepath)
+
+    with pytest.raises(SnapshotError) as exc_info:
+        persistence.load()
+
+    assert isinstance(exc_info.value.__cause__, UnicodeDecodeError)
+
+
+def test_load_permission_error(tmp_path):
+
+    filepath = tmp_path / "dump.json"
+
+    persistence = PersistenceManager(filepath)
+
+    with patch(
+        "pathlib.Path.open",
+        side_effect=PermissionError("Permission denied")
+    ):
+        with pytest.raises(PermissionError) as exc_info:
+            persistence.load()
+
+def test_failed_restore_preserves_existing_data(db):
+
+    db.set("name", "Art")
+    db.set("city", "London")
+
+    snapshot = {
+        "data": {"name": "Vandelay"},
+        "expires": {"name": "invalid"}
+    }
+
+    with pytest.raises(SnapshotError) as exc_info:
+            db.restore(snapshot)
+
+    assert db.get("name") == "Art"
+    assert db.get("city") == "London"
+    assert db.size() == 2
+
+
+
+
+
+
+
+
+
 
 
 
