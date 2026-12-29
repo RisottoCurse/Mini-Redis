@@ -28,9 +28,31 @@ def main() -> None:
 
 
 
+def load_on_startup(db: StorageEngine, persistence: PersistenceManager) -> None:
+
+    try:
+
+        snapshot = persistence.load()
+
+        db.restore(snapshot)
+
+        print("Database loaded from disk.")
+
+    except FileNotFoundError:
+        pass
+
+    except SnapshotError as e:
+        print(f"WARNING: {e}")
+
+    except OSError as e:
+        print(f"WARNING: {e}")
+
+
 def run_cli(db: StorageEngine, persistence: PersistenceManager) -> None:
 
     print("Mini-Redis v0.1.0")
+
+    load_on_startup(db, persistence)
 
     command_args = {
         "EXIT": (0,),
