@@ -263,18 +263,78 @@ def test_cli_startup_removes_expired_keys(run_cli, tmp_path):
     assert '"Art"' not in output
     assert not any("WARNING" in line for line in output)
 
-        
-    
-        
+
+def test_cli_auto_save_on_exit(run_cli, tmp_path):
+
+    run_cli([
+        "SET name Art"
+    ])
+
+    filepath = tmp_path / "data" / "dump.json"
+
+    assert filepath.is_file()
+
+    snapshot = json.loads(filepath.read_text(encoding="utf-8"))
+
+    assert snapshot["data"]["name"] == "Art"
 
 
+def test_cli_automatic_persistence(run_cli):
+
+    run_cli([
+        "SET name Art",
+        "SET city London"
+    ])
+
+    output = run_cli([
+        "GET name",
+        "GET city"
+    ])
+
+    assert '"Art"' in output
+    assert '"London"' in output
 
 
+def test_cli_shutdown_preserves_corrupted_snapshot(run_cli, tmp_path):
+
+    filepath = tmp_path / "data" / "dump.json"
+
+    filepath.parent.mkdir(parents=True, exist_ok=True)
+
+    corrupted_data = "{invalid json}"
+
+    filepath.write_text(corrupted_data, encoding="utf-8")
+
+    output = run_cli([
+        "PING",
+        "EXIT"
+    ])
+
+    assert any("WARNING" in line for line in output)
 
 
+@pytest.mark.parametrize("exception", [
+    KeyboardInterrupt,
+    EOFError
+])
+def test_cli_graceful_shutdown(
+    monkeypatch,
+    tmp_path,
+    exception
+):
 
+    monkeypatch.chdir(tmp_path)
 
+    with patch(
+        "builtins.input",
+        side_effect=["SET name Art", exception()]
+    ):
+        main()
 
+    filepath = tmp_path / "data" / "dump.json"
 
-    
+    assert filepath.is_file()
 
+    snapshot = json.loads(filepath.read_text(encoding="utf-8"))
+
+    assert snapshot["data"]["name"] == "Art"
