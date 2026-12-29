@@ -14,6 +14,10 @@ def main() -> None:
     worker = ExpirationWorker(db, interval=10)
     persistence = PersistenceManager(Path("data/dump.json"))
 
+    print("Mini-Redis v0.1.0")
+
+    auto_save = load_on_startup(db, persistence)
+
     worker.start()
 
     try:
@@ -24,11 +28,17 @@ def main() -> None:
 
     finally:
         worker.stop()
-        print("Goodbye!")
+
+    if auto_save:
+        save_on_shutdown(db, persistence)
+    else:
+        print("WARNING: Automatic saving disabled")
+        
+    print("Goodbye!")
 
 
 
-def load_on_startup(db: StorageEngine, persistence: PersistenceManager) -> None:
+def load_on_startup(db: StorageEngine, persistence: PersistenceManager) -> bool:
 
     try:
 
@@ -37,22 +47,27 @@ def load_on_startup(db: StorageEngine, persistence: PersistenceManager) -> None:
         db.restore(snapshot)
 
         print("Database loaded from disk.")
+        return True
 
     except FileNotFoundError:
-        pass
+        return True
 
-    except SnapshotError as e:
+    except (SnapshotError, OSError) as e:
         print(f"WARNING: {e}")
+        return False
+    
+def save_on_shutdown(db: StorageEngine, persistence: PersistenceManager) -> None:
 
-    except OSError as e:
-        print(f"WARNING: {e}")
+    try:
+        snapshot = db.snapshot()
+        persistence.save(snapshot)
 
+        print("Database saved to disk.")
+
+    except (SnapshotError, OSError) as e:
+        print(f"WARNING: Failed to save database: {e}")
 
 def run_cli(db: StorageEngine, persistence: PersistenceManager) -> None:
-
-    print("Mini-Redis v0.1.0")
-
-    load_on_startup(db, persistence)
 
     command_args = {
         "EXIT": (0,),
@@ -70,132 +85,143 @@ def run_cli(db: StorageEngine, persistence: PersistenceManager) -> None:
         "LOAD": (0,)
     }
 
-    while True:
+    try:
 
-        user_input = input("mini-redis> ")
-        
-        try:
-            parts = shlex.split(user_input)
-        except ValueError as e:
-            print(f"ERR {e}")
-            continue
+        while True:
 
-
-        if not parts:
-            continue
-
-        command = parts[0].upper()
-        args    = parts[1:]
-
-        if command not in command_args:
-            print("ERR command not found")
-            continue
-
-        if len(args) not in command_args[command]:
-            print(f"ERR wrong number of arguments for {command}")
-            continue
-
-
-        if command == "EXIT":
-            break
-        
-        elif command == "PING":
-            print("PONG")
-
-        elif command == "SET":
-
-            if len(args) == 2:
-                db.set(*args)
-                print("OK")
-
-            elif len(args) == 4:
-                if args[2].upper() != "EX":
-                    print("ERR Syntax Error")
-                    continue
-                
-                try:
-                    seconds = int(args[3])
-                    if seconds <= 0:
-                        print("Expiration time must be greater than 0")
-                        continue
-                except ValueError as e:
-                    print(f"ERR {e}")
-                    continue
-
-                # pass it into expire function
-                db.set(args[0], args[1], seconds=seconds)
-                print("OK")
-
-        
-        elif command == "GET":
-            value = db.get(*args)
-            if value is None:
-                print("(nil)")
-            else:
-                print(f'"{value}"')
-        
-
-        elif command == "DEL":
-            print(db.delete(*args))
-
-
-        elif command == "EXISTS":
-            print(int(db.exists(*args)))         
-
-
-        elif command == "KEYS":
-            print(db.keys())
-    
-
-        elif command == "FLUSHALL":
-            db.clear()
-            print("OK")
-
-
-        elif command == "DBSIZE":
-            print(db.size())
-
-        elif command == "TTL":
-            print(db.ttl(*args))
-
-        elif command == "EXPIRE":
+            user_input = input("mini-redis> ")
+            
             try:
-                key = args[0]
-                seconds = int(args[1])
+                parts = shlex.split(user_input)
             except ValueError as e:
                 print(f"ERR {e}")
                 continue
+
+
+            if not parts:
+                continue
+
+            command = parts[0].upper()
+            args    = parts[1:]
+
+            if command not in command_args:
+                print("ERR command not found")
+                continue
+
+            if len(args) not in command_args[command]:
+                print(f"ERR wrong number of arguments for {command}")
+                continue
+
+
+            if command == "EXIT":
+                break
             
-            print(int(db.expire(key, seconds)))
+            elif command == "PING":
+                print("PONG")
 
-        elif command == "SAVE":
+            elif command == "SET":
 
-            try:
-                snapshot = db.snapshot()
-                persistence.save(snapshot)
+                if len(args) == 2:
+                    db.set(*args)
+                    print("OK")
+
+                elif len(args) == 4:
+                    if args[2].upper() != "EX":
+                        print("ERR Syntax Error")
+                        continue
+                    
+                    try:
+                        seconds = int(args[3])
+                        if seconds <= 0:
+                            print("Expiration time must be greater than 0")
+                            continue
+                    except ValueError as e:
+                        print(f"ERR {e}")
+                        continue
+
+                    # pass it into expire function
+                    db.set(args[0], args[1], seconds=seconds)
+                    print("OK")
+
+            
+            elif command == "GET":
+                value = db.get(*args)
+                if value is None:
+                    print("(nil)")
+                else:
+                    print(f'"{value}"')
+            
+
+            elif command == "DEL":
+                print(db.delete(*args))
+
+
+            elif command == "EXISTS":
+                print(int(db.exists(*args)))         
+
+
+            elif command == "KEYS":
+                print(db.keys())
+        
+
+            elif command == "FLUSHALL":
+                db.clear()
                 print("OK")
 
-            except SnapshotError as e:
-                print(f"ERR {e}")
 
-            except OSError as e:
-                print(f"ERR {e}")
+            elif command == "DBSIZE":
+                print(db.size())
 
-        elif command == "LOAD":
+            elif command == "TTL":
+                print(db.ttl(*args))
 
-            try:
-                snapshot = persistence.load()
-                db.restore(snapshot)
-                print("OK")
+            elif command == "EXPIRE":
+                try:
+                    key = args[0]
+                    seconds = int(args[1])
+                except ValueError as e:
+                    print(f"ERR {e}")
+                    continue
+                
+                print(int(db.expire(key, seconds)))
 
-            except SnapshotError as e:
-                print(f"ERR {e}")
+            elif command == "SAVE":
 
-            except FileNotFoundError:
-                print("ERR No snapshot file found")
+                try:
+                    snapshot = db.snapshot()
+                    persistence.save(snapshot)
+                    print("OK")
 
-            except OSError as e:
-                print(f"ERR {e}")
+                except SnapshotError as e:
+                    print(f"ERR {e}")
+
+                except OSError as e:
+                    print(f"ERR {e}")
+
+            elif command == "LOAD":
+
+                try:
+                    snapshot = persistence.load()
+                    db.restore(snapshot)
+                    print("OK")
+
+                except SnapshotError as e:
+                    print(f"ERR {e}")
+
+                except FileNotFoundError:
+                    print("ERR No snapshot file found")
+
+                except OSError as e:
+                    print(f"ERR {e}")
+
+    except KeyboardInterrupt:
+        print("Keyboard interrupt received")
+
+    except EOFError:
+        print("End of input received")
+
+    finally:
+        print("Cleaning up resources")
 
 
 
