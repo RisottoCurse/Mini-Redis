@@ -3,6 +3,7 @@ import json
 
 from mini_redis.cli import main
 from mini_redis.exceptions import SnapshotError
+from unittest.mock import patch
 
 @pytest.fixture
 def run_cli(monkeypatch, capsys, tmp_path):
@@ -182,5 +183,98 @@ def test_cli_corrupted_load_preserves_data(run_cli, tmp_path):
 
     assert 'ERR Invalid JSON at line 1, column 2' in output
     assert '"Art"' in output
+
+
+def test_cli_auto_load_on_startup(run_cli):
+
+    run_cli([
+        "SET name Art",
+        "SAVE",
+        "EXIT"
+    ])
+
+    output = run_cli([
+        "GET name"
+    ])
+
+    assert "Database loaded from disk." in output
+    assert '"Art"' in output
+
+
+def test_cli_startup_missing_snapshot(run_cli):
+
+    output = run_cli([
+        "DBSIZE"
+    ])
+
+    assert '0' in output
+    assert not any("WARNING" in line for line in output)
+    assert not any("ERR" in line for line in output)
+
+
+def test_cli_startup_corrupted_snapshot(run_cli, tmp_path):
+
+    # Arrange
+    filepath = tmp_path / "data" / "dump.json"
+    filepath.parent.mkdir(parents=True, exist_ok=True)
+    filepath.write_text("{invalid json}", encoding="utf-8")
+
+   
+    # Act
+    output = run_cli([
+        "DBSIZE"
+    ])
+
+    # Assert
+    assert any("WARNING: Invalid JSON" in line for line in output)
+    assert '0' in output
+
+def test_cli_startup_removes_expired_keys(run_cli, tmp_path):
+
+    filepath = tmp_path / "data" / "dump.json"
+    filepath.parent.mkdir(parents=True, exist_ok=True)
+
+    snapshot = {
+        "data": {
+            "name": "Art",
+            "city": "London"
+        },
+        "expires": {
+            "name": 1700000050.0
+        }
+    }
+
+    filepath.write_text(json.dumps(snapshot), encoding="utf-8")
+
+    with (
+        patch("mini_redis.storage.time.monotonic", return_value=1000.0),
+        patch("mini_redis.storage.time.time", return_value=1700000080.0)
+    ):
+        
+        output = run_cli([
+            "DBSIZE",
+            "GET name",
+            "GET city"
+        ])
+
+    # Assert
+    assert "1" in output
+    assert '"London"' in output
+    assert '"Art"' not in output
+    assert not any("WARNING" in line for line in output)
+
+        
+    
+        
+
+
+
+
+
+
+
+
+
+
     
 
