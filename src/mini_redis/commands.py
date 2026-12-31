@@ -4,6 +4,14 @@ from mini_redis.storage import StorageEngine
 from mini_redis.persistence import PersistenceManager
 from mini_redis.exceptions import SnapshotError
 
+class Status(str):
+    pass
+
+class CommandError(str):
+    pass
+
+
+
 class CommandProcessor:
 
     COMMAND_ARGS = {
@@ -28,7 +36,7 @@ class CommandProcessor:
         self._persistence = persistence
 
 
-    def execute(self, raw_command: str) -> str:
+    def execute(self, raw_command: str) -> str | int | list[str]:
 
 
         try:
@@ -45,104 +53,100 @@ class CommandProcessor:
         args    = parts[1:]
 
         if command not in self.COMMAND_ARGS:
-            return "ERR command not found"
+            return CommandError("ERR command not found")
             
 
         if len(args) not in self.COMMAND_ARGS[command]:
-            return (f"ERR wrong number of arguments for {command}")
+            return CommandError(f"ERR wrong number of arguments for {command}")
             
 
         elif command == "PING":
-            return "PONG"
+            return Status("PONG")
 
         elif command == "SET":
 
             if len(args) == 2:
                 self._storage.set(*args)
-                return "OK"
+                return Status("OK")
             
             if args[2].upper() != "EX":
-                return "ERR Syntax Error"
+                return CommandError("ERR Syntax Error")
 
 
             try:
                 seconds = int(args[3])
                 if seconds <= 0:
-                    return ("Expiration time must be greater than 0")
+                    return CommandError("Expiration time must be greater than 0")
                     
             except ValueError as e:
-                return (f"ERR {e}")
+                return CommandError(f"ERR {e}")
                 
 
             # pass it into expire function
             self._storage.set(args[0], args[1], seconds=seconds)
-            return "OK"
+            return Status("OK")
 
         
         elif command == "GET":
-            value = self._storage.get(*args)
-            if value is None:
-                return "(nil)"
-            else:
-                return (f'"{value}"')
+            return self._storage.get(*args)
         
 
         elif command == "DEL":
-            return str((self._storage.delete(*args)))
+            return int((self._storage.delete(*args)))
 
 
         elif command == "EXISTS":
-            return str((int(self._storage.exists(*args))))       
+            return int(self._storage.exists(*args))
 
 
         elif command == "KEYS":
-            return str((self._storage.keys()))
+            return list((self._storage.keys()))
     
 
         elif command == "FLUSHALL":
             self._storage.clear()
-            return "OK"
+            return Status("OK")
 
 
         elif command == "DBSIZE":
-            return str((self._storage.size()))
+            return (self._storage.size())
 
         elif command == "TTL":
-            return str((self._storage.ttl(*args)))
+            return (self._storage.ttl(*args))
 
         elif command == "EXPIRE":
             try:
                 seconds = int(args[1])
             except ValueError as e:
-                return (f"ERR {e}")
+                return CommandError(f"ERR {e}")
                 
-            return str((int(self._storage.expire(args[0], seconds))))
+            return int(self._storage.expire(args[0], seconds))
 
         elif command == "SAVE":
 
             try:
                 snapshot = self._storage.snapshot()
                 self._persistence.save(snapshot)
-                return "OK"
+                return Status("OK")
 
             except SnapshotError as e:
-                return (f"ERR {e}")
+                return CommandError(f"ERR {e}")
 
             except OSError as e:
-                return (f"ERR {e}")
+                return CommandError(f"ERR {e}")
 
         elif command == "LOAD":
 
             try:
                 snapshot = self._persistence.load()
                 self._storage.restore(snapshot)
-                return "OK"
+                return Status("OK")
             
             except FileNotFoundError:
-                return "ERR No snapshot file found"
+                return CommandError("ERR No snapshot file found")
 
             except (SnapshotError, OSError) as e:
-                return (f"ERR {e}")
+                return CommandError(f"ERR {e}")
 
 
 

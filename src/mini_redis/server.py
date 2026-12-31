@@ -1,4 +1,5 @@
 import socket
+import shlex
 from pathlib import Path
 
 from mini_redis.storage import StorageEngine
@@ -7,9 +8,49 @@ from mini_redis.expiration import ExpirationWorker
 from mini_redis.commands import CommandProcessor
 from mini_redis.exceptions import SnapshotError
 
+from mini_redis.commands import (
+    CommandProcessor,
+    Status,
+    CommandError,
+)
+
+from mini_redis.protocol import (
+    encode_simple_string,
+    encode_error,
+    encode_integer,
+    encode_bulk_string,
+    encode_array,
+    decode_resp,
+    RESPError,
+)
+
+
 HOST = "127.0.0.1"
 PORT = 6379
 ADDR = (HOST, PORT)
+
+
+
+def encode_response(response) -> bytes:
+
+    if isinstance(response, CommandError):
+        message = response.replace("\r", " ").replace("\n", " ")
+        return encode_error(message)
+
+    if isinstance(response, Status):
+        return encode_simple_string(response)
+
+    if isinstance(response, int):
+        return encode_integer(response)
+
+    if isinstance(response, list):
+        return encode_array(response)
+
+    if isinstance(response, str) or response is None:
+        return encode_bulk_string(response)
+
+    raise TypeError("Unsupported response type")
+
 
 # Receives multiple commands from the connected client
 def handle_client(connection: socket.socket, processor: CommandProcessor) -> None:
@@ -17,15 +58,30 @@ def handle_client(connection: socket.socket, processor: CommandProcessor) -> Non
     # Receive commands until the client disconnects
     with connection.makefile("rb") as reader:
 
-        for line in reader:
+        while True:
+            try:
+                parts = decode_resp(reader)
+            except EOFError:
+                break
+            except (ValueError, RESPError):
+                connection.sendall(encode_error("ERR Invalid RESP message"))
+                break
 
-            command = line.decode("utf-8").rstrip('\r\n')
+            if (
+                not isinstance(parts, list)
+                or not parts
+                or not all(isinstance(part, str) for part in parts)
+            ):
+                connection.sendall(
+                    encode_error("ERR Invalid command")
+                )
+                continue
 
-            response = processor.execute(command)
+            raw_command = shlex.join(parts)
 
-            connection.sendall(
-                f"{response}\r\n".encode("utf-8")
-            )
+            response = processor.execute(raw_command)
+
+            connection.sendall(encode_response(response))
 
 
 

@@ -215,7 +215,90 @@ mini-redis> GET name
 (nil)
 ```
 
-## 8. Initial Repository Structure
+## 8. Development Roadmap
+
+### Phase 1 — In-Memory Key-Value Store
+
+- [ ] Implement the storage engine using Python dictionaries.
+- [ ] Implement SET, GET, DEL and EXISTS.
+- [ ] Handle missing keys.
+- [ ] Implement a basic command-line interface.
+- [ ] Write unit tests.
+
+### Phase 2 — Command Processing
+
+- [ ] Implement a command parser.
+- [ ] Validate command arguments.
+- [ ] Implement command dispatch.
+- [ ] Introduce custom exceptions.
+- [ ] Separate storage logic from command processing.
+
+### Phase 3 — Networking
+
+- [ ] Implement a TCP server using sockets.
+- [ ] Implement a TCP client.
+- [ ] Send and receive commands over a network.
+- [ ] Handle connection establishment and termination.
+- [ ] Implement basic RESP (Redis Serialization Protocol).
+
+### Phase 4 — Key Expiration
+
+- [ ] Implement EXPIRE and TTL.
+- [ ] Store expiration timestamps.
+- [ ] Implement lazy expiration.
+- [ ] Implement active expiration.
+- [ ] Investigate efficient expiration data structures.
+
+### Phase 5 — Concurrency
+
+- [ ] Support multiple simultaneous clients.
+- [ ] Experiment with threading.
+- [ ] Understand race conditions and thread safety.
+- [ ] Implement asynchronous networking using asyncio.
+- [ ] Compare concurrency models.
+
+### Phase 6 — Advanced Data Structures
+
+- [ ] Implement integer operations.
+- [ ] Implement lists.
+- [ ] Implement sets.
+- [ ] Implement hashes.
+- [ ] Investigate time and space complexity.
+
+### Phase 7 — Persistence
+
+- [ ] Implement database snapshots.
+- [ ] Implement an append-only log.
+- [ ] Restore data following a server restart.
+- [ ] Investigate data durability and crash recovery.
+
+### Phase 8 — Performance and Memory Management
+
+- [ ] Benchmark read and write throughput.
+- [ ] Measure request latency.
+- [ ] Measure memory consumption.
+- [ ] Implement configurable memory limits.
+- [ ] Implement LRU and LFU eviction policies.
+- [ ] Identify and optimise performance bottlenecks.
+
+### Phase 9 — Distributed Systems (Optional)
+
+- [ ] Implement primary-replica replication.
+- [ ] Synchronise data between servers.
+- [ ] Implement heartbeat mechanisms.
+- [ ] Explore failure detection.
+- [ ] Explore consistent hashing and sharding.
+- [ ] Investigate consistency and availability trade-offs.
+
+### Phase 10 — Deployment
+
+- [ ] Containerise the application using Docker.
+- [ ] Implement structured logging.
+- [ ] Configure GitHub Actions.
+- [ ] Complete integration tests.
+- [ ] Document performance results.
+
+## 9. Initial Repository Structure
 
 ```text
 mini-redis/
@@ -248,7 +331,7 @@ mini-redis/
 └── docs/
 ```
 
-## 9. Outcome Will Use
+## 10. Outcome Will Use
 
 ### Python
 
@@ -306,7 +389,7 @@ mini-redis/
 - Version control
 - Technical documentation
 
-## 10. Expected Outcome
+## 11. Expected Outcome
 
 By the end of the project, Mini-Redis should be a functional, network-accessible, in-memory database capable of handling multiple clients, processing commands, expiring keys and persisting data.
 
@@ -314,7 +397,7 @@ The application should be accompanied by automated tests, performance benchmarks
 
 Mini-Redis is an educational project and is not intended to replace production Redis or provide full Redis compatibility.
 
-## 11. References
+## 12. References
 
 - [Redis Documentation](https://redis.io/docs/latest/)
 - [Redis Serialization Protocol](https://redis.io/docs/latest/develop/reference/protocol-spec/)
@@ -325,4 +408,4 @@ Mini-Redis is an educational project and is not intended to replace production R
 
 ## Project Status
 
-**In development — Phase 5: Data Persistance**
+**In development — Phase 3: Networking**
