@@ -3,7 +3,11 @@ from pathlib import Path
 from mini_redis.storage import StorageEngine 
 from mini_redis.expiration import  ExpirationWorker
 from mini_redis.persistence import PersistenceManager
-from mini_redis.commands import CommandProcessor
+from mini_redis.commands import (
+    CommandProcessor,
+    Status,
+    CommandError,
+)
 
 def main() -> None:
 
@@ -50,7 +54,17 @@ def run_cli(db: StorageEngine, persistence: PersistenceManager) -> None:
 
             response = processor.execute(raw_command)
 
-            print(response)
+            if response is None:
+                print("(nil)")
+
+            elif isinstance(response, (Status, CommandError)):
+                print(response)
+            
+            elif isinstance(response, str):
+                print(f'"{response}"')
+            
+            else:
+                print(response)
 
 
 if __name__ == "__main__":
