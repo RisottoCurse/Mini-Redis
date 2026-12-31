@@ -4,6 +4,7 @@ import tempfile
 
 from pathlib import Path
 from mini_redis.exceptions import SnapshotError
+from mini_redis.storage import StorageEngine
 
 
 # Serializing JSON converts an in-memory object or data structure into a JSON string (or byte stream) for storage or transmission, 
@@ -63,15 +64,36 @@ class PersistenceManager:
         except UnicodeDecodeError as e:
             raise SnapshotError("Invalid UTF-8 encoding") from e
         
-        # except FileNotFoundError as e:
-        #     return SnapshotError(f"error: {e}")
+        
+    def load_on_startup(self, db: StorageEngine,) -> bool:
 
-        # except FileNotFoundError:
-        #     return {
-        #         "data": {},
-        #         "expires": {}
-        #     }
-                            
+        try:
+            snapshot = self.load()
+            db.restore(snapshot)
+
+            print("Database loaded from disk.")
+            return True
+
+        except FileNotFoundError:
+            return True
+
+        except (SnapshotError, OSError) as e:
+            print(f"WARNING: {e}")
+            return False
+        
+    def save_on_shutdown(self, db: StorageEngine) -> None:
+
+        try:
+            snapshot = db.snapshot()
+            self.save(snapshot)
+
+            print("Database saved to disk.")
+
+        except (SnapshotError, OSError) as e:
+            print(f"WARNING: Failed to save database: {e}")
+            
+
+                                
 
 
 
