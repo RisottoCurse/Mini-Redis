@@ -1,12 +1,11 @@
 import socket
 import shlex
+import threading
 from pathlib import Path
 
 from mini_redis.storage import StorageEngine
 from mini_redis.persistence import PersistenceManager
 from mini_redis.expiration import ExpirationWorker
-from mini_redis.commands import CommandProcessor
-from mini_redis.exceptions import SnapshotError
 
 from mini_redis.commands import (
     CommandProcessor,
@@ -41,7 +40,7 @@ def encode_response(response) -> bytes:
         return encode_simple_string(response)
 
     if isinstance(response, int):
-        return encode_integer(response)
+        return encode_integer(int(response))
 
     if isinstance(response, list):
         return encode_array(response)
@@ -58,6 +57,7 @@ def handle_client(connection: socket.socket, processor: CommandProcessor) -> Non
     # Receive commands until the client disconnects
     with connection.makefile("rb") as reader:
 
+        # while we are connected
         while True:
             try:
                 parts = decode_resp(reader)
@@ -83,6 +83,17 @@ def handle_client(connection: socket.socket, processor: CommandProcessor) -> Non
 
             connection.sendall(encode_response(response))
 
+def client_worker(connection: socket.socket, address: tuple[str, int], processor: CommandProcessor) -> None:
+
+    with connection:
+        try:
+            handle_client(connection, processor)
+
+        except (ConnectionResetError, BrokenPipeError):
+            print(f"Client connection lost: {address}")
+
+        finally:
+            print(f"Client disconnected: {address}")
 
 
 # Accepts new clients
@@ -95,6 +106,9 @@ def start_server() -> None:
 
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
+
+        # Allow reuse of recently closed socket addresses
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
         # Bind the socket (requires a tuple)
         server.bind(ADDR)
@@ -120,14 +134,19 @@ def start_server() -> None:
                 # Print client address
                 print(f"Client connected on addres: {address}")
 
-                # Handle the client using a context manager
-                with connection:
-                    try:
-                        handle_client(connection, processor)
-                    except (ConnectionResetError, BrokenPipeError):
-                        print("Client connection lost")
-                
-                print(f"Client disconnected: {address}")
+                thread = threading.Thread(
+                    target=client_worker, 
+                    args=(connection, address, processor),
+                    name=f"Client-{address[0]}:{address[1]}",
+                    daemon=True
+                )
+
+                thread.start()
+
+                print(f"Active threads: {threading.active_count()}")
+
+                for active_thread in threading.enumerate():
+                    print(f"  - {active_thread.name}")
         
         except KeyboardInterrupt:
             print("\nShutting down Mini-Redis")

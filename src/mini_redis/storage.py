@@ -5,6 +5,7 @@ import threading
 from mini_redis.exceptions import SnapshotError
 
 
+
 class StorageEngine:
 
     # constructor
@@ -157,6 +158,19 @@ class StorageEngine:
             self._expires = expires
             self._data = data
 
+        
+    def increment(self, key: str) -> int:
+
+        with self._lock:
+
+            self._purge_if_expired(key)
+            
+            # python int() automatically raises ValueError
+            value = int(self._data.get(key, "0"))
+            
+            value += 1
+            self._data[key] = str(value)
+            return value
 
 
     def _is_expired(self, key: str) -> bool:

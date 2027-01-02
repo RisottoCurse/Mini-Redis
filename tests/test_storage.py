@@ -1,4 +1,5 @@
 import pytest
+from unittest.mock import patch
 from mini_redis.storage import StorageEngine
 
 
@@ -80,5 +81,163 @@ def test_instance_independence():
     assert db1.get("age")   == None
     assert db2.get("name")  == None    
 
+def test_increment_missing_key(db):
+
+    result = db.increment("counter")
+
+    assert result == 1
+    assert db.get("counter") == "1"
 
 
+def test_increment_existing_key(db):
+
+    db.set("counter", "10")
+
+    result = db.increment("counter")
+
+    assert result == 11
+    assert db.get("counter") == "11"
+
+
+def test_increment_multiple_times(db):
+
+    for i in range(1, 101):
+        assert db.increment("counter") == i
+
+    assert db.get("counter") == "100"
+
+
+def test_increment_zero(db):
+
+    db.set("counter", "0")
+
+    assert db.increment("counter") == 1
+    assert db.get("counter") == "1"
+
+
+def test_increment_negative_value(db):
+
+    db.set("counter", "-5")
+
+    assert db.increment("counter") == -4
+    assert db.get("counter") == "-4"
+
+@pytest.mark.parametrize("value", [
+    "Art",
+    "Vandelay",
+    "3.14",
+    "-2.5",
+    "",
+    " ",
+    "123abc",
+    "True",
+    "None",
+    "1e5",
+])
+def test_increment_invalid_value(db, value):
+
+    db.set("counter", value)
+
+    with pytest.raises(ValueError):
+        db.increment("counter")
+
+    assert db.get("counter") == value
+
+
+def test_increment_return_type(db):
+
+    result = db.increment("counter")
+
+    assert type(result) is int
+
+
+def test_increment_storage_type(db):
+
+    db.increment("counter")
+
+    assert type(db.get("counter")) is str
+
+def test_increment_preserves_expiration(db):
+
+    with patch("mini_redis.storage.time.monotonic", return_value=1000.0):
+
+        db.set("counter", "10")
+        db.expire("counter", 100)
+
+        assert db.ttl("counter") == 100
+
+    with patch("mini_redis.storage.time.monotonic", return_value=1030.0):
+
+        assert db.increment("counter") == 11
+
+        assert db.ttl("counter") == 70
+        assert db.get("counter") == "11"
+
+
+def test_increment_expired_key(db):
+
+    with patch("mini_redis.storage.time.monotonic", return_value=1000.0):
+
+        db.set("counter", "10")
+        db.expire("counter", 10)
+
+    with patch("mini_redis.storage.time.monotonic", return_value=1020.0):
+
+        assert db.increment("counter") == 1
+
+        assert db.get("counter") == "1"
+        assert db.ttl("counter") == -1
+
+
+def test_increment_permanent_key(db):
+
+    db.set("counter", "10")
+
+    db.increment("counter")
+
+    assert db.ttl("counter") == -1
+
+def test_increment_does_not_affect_other_keys(db):
+
+    db.set("name", "Art")
+    db.set("counter", "10")
+
+    db.increment("counter")
+
+    assert db.get("name") == "Art"
+    assert db.get("counter") == "11"
+
+
+def test_increment_missing_key_increases_dbsize(db):
+
+    assert db.size() == 0
+
+    db.increment("counter")
+
+    assert db.size() == 1
+
+
+def test_increment_existing_key_preserves_dbsize(db):
+
+    db.set("counter", "10")
+
+    assert db.size() == 1
+
+    db.increment("counter")
+
+    assert db.size() == 1
+
+def test_increment_crosses_zero(db):
+
+    db.set("counter", "-1")
+
+    assert db.increment("counter") == 0
+    assert db.get("counter") == "0"
+
+
+def test_increment_large_integer(db):
+
+    db.set("counter", "9223372036854775806")
+
+    assert db.increment("counter") == 9223372036854775807
+    assert db.get("counter") == "9223372036854775807"

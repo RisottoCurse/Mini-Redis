@@ -10,8 +10,6 @@ class Status(str):
 class CommandError(str):
     pass
 
-
-
 class CommandProcessor:
 
     COMMAND_ARGS = {
@@ -26,7 +24,8 @@ class CommandProcessor:
         "EXPIRE": (2,),
         "TTL": (1,),
         "SAVE": (0,),
-        "LOAD": (0,)
+        "LOAD": (0,),
+        "INCR": (1,)
     }
 
 
@@ -147,6 +146,20 @@ class CommandProcessor:
 
             except (SnapshotError, OSError) as e:
                 return CommandError(f"ERR {e}")
+            
+        if command == "INCR":
+            
+            try:
+                return self._storage.increment(*args)
+
+            except ValueError:
+                return CommandError("ERR value is not an integer or out of range")
+
+            
+                
+                
+
+
 
 
 
