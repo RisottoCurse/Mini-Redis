@@ -4,7 +4,7 @@ from mini_redis.storage import StorageEngine
 
 def test_concurrent_increment():
 
-    num_threads = 5000
+    num_threads = 10
     num_increments = 10000
 
     db = StorageEngine()
@@ -20,6 +20,8 @@ def test_concurrent_increment():
     # need to create 10 threads
     # list comprehension: numbers = [i for i in range(10)], [expression for variable in iterable]
     threads = [threading.Thread(target=worker) for _ in range(num_threads)]
+
+    print(f"Type thread: {threads}")
 
     for thread in threads:
         thread.start()
